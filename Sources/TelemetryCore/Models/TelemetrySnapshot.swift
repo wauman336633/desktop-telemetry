@@ -676,25 +676,13 @@ public struct SmoothTelemetryState: Sendable, Equatable {
 
     /// 視覚的な変化量の最大値（%相当）を算出し、変化が微小なサンプルの無駄な補間を省略する
     public func maxVisualDelta(to target: SmoothTelemetryState) -> Double {
-        var m = max(
-            abs(cpuTotal - target.cpuTotal),
-            max(
-                abs(memoryUsagePercent - target.memoryUsagePercent),
-                max(
-                    abs(gpuUsagePercent - target.gpuUsagePercent),
-                    max(
-                        abs((netDownHistory.last ?? 0) - (target.netDownHistory.last ?? 0)),
-                        max(
-                            abs((netUpHistory.last ?? 0) - (target.netUpHistory.last ?? 0)),
-                            max(
-                                abs((diskIOHistory.last ?? 0) - (target.diskIOHistory.last ?? 0)),
-                                abs((memoryActivityHistory.last ?? 0) - (target.memoryActivityHistory.last ?? 0))
-                            )
-                        )
-                    )
-                )
-            )
-        )
+        var m = abs(cpuTotal - target.cpuTotal)
+        m = max(m, abs(memoryUsagePercent - target.memoryUsagePercent))
+        m = max(m, abs(gpuUsagePercent - target.gpuUsagePercent))
+        m = max(m, abs((netDownHistory.last ?? 0) - (target.netDownHistory.last ?? 0)))
+        m = max(m, abs((netUpHistory.last ?? 0) - (target.netUpHistory.last ?? 0)))
+        m = max(m, abs((diskIOHistory.last ?? 0) - (target.diskIOHistory.last ?? 0)))
+        m = max(m, abs((memoryActivityHistory.last ?? 0) - (target.memoryActivityHistory.last ?? 0)))
         if coreUsages.count == target.coreUsages.count {
             for (a, b) in zip(coreUsages, target.coreUsages) {
                 let d = abs(a - b)
