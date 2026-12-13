@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリースタグ（例: v0.2.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build release artifacts (.dmg, .zip, SHA256SUMS.txt)
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          chmod +x scripts/build-app.sh scripts/build-release.sh
+          ./scripts/build-release.sh
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          DMG="build/DesktopTelemetry-${VERSION}-arm64.dmg"
+          ZIP="build/DesktopTelemetry-${VERSION}-arm64.zip"
+          SUMS="build/SHA256SUMS.txt"
+
+          NOTES_FILE="$(mktemp)"
+          sed 's/^          //' > "$NOTES_FILE" <<EOF
+          ## DesktopTelemetry ${TAG}
+
+          Apple Silicon Mac（macOS 14 以降）向けのリリースビルドです。
+
+          ### インストール / アップデート
+          - **ワンライナー（推奨・Gatekeeper 解除込み）**:
+            \`\`\`bash
+            curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/scripts/install.sh | bash
+            \`\`\`
+          - **手動インストール**: 下の \`DesktopTelemetry-${VERSION}-arm64.dmg\` をダウンロードし、\`DesktopTelemetry.app\` を \`Applications\` フォルダへドラッグしてください。
+          - **既存ユーザー**: メニューバーの「アップデート」から **クリック更新** または **自動更新** で最新化できます。
+
+          ### SHA-256 チェックサム
+          \`\`\`
+          $(cat "$SUMS" | sed 's/^/          /')
+          \`\`\`
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG" "$ZIP" "$SUMS" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "$DMG" "$ZIP" "$SUMS" \
+              --title "DesktopTelemetry ${TAG}" \
+              --notes-file "$NOTES_FILE" \
+              --generate-notes
+          fi
