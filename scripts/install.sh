@@ -46,65 +46,72 @@ trap cleanup EXIT
 
 echo "==> GitHub Releases から最新情報を取得中 ($REPO)..."
 RELEASE_JSON="$TMP_DIR/release.json"
-curl -fsSL \
+
+curl_fetch() {
+  if [[ "${CURL_FORCE_IPV4:-0}" == "1" ]]; then
+    curl -4 --connect-timeout 15 --max-time 90 --retry 2 --retry-delay 2 "$@"
+    return $?
+  fi
+  if curl --connect-timeout 15 --max-time 90 --retry 2 --retry-delay 2 "$@"; then
+    return 0
+  fi
+  # IPv6 ルーティング不良によるタイムアウト時は IPv4 で自動リトライ
+  echo "    接続を再試行中 (IPv4)..." >&2
+  CURL_FORCE_IPV4=1
+  curl -4 --connect-timeout 15 --max-time 90 --retry 2 --retry-delay 2 "$@"
+}
+
+curl_fetch -fsSL \
   -H "Accept: application/vnd.github+json" \
   -H "User-Agent: DesktopTelemetry-Installer" \
   "$API_URL" -o "$RELEASE_JSON"
 
-PARSED="$(/usr/bin/python3 - "$RELEASE_JSON" <<'PY'
-import json, sys
+TAG="$(/usr/bin/plutil -extract tag_name raw -o - "$RELEASE_JSON" 2>/dev/null || true)"
+ASSET_COUNT="$(/usr/bin/plutil -extract assets raw -o - "$RELEASE_JSON" 2>/dev/null || echo 0)"
 
-with open(sys.argv[1], "r", encoding="utf-8") as f:
-    data = json.load(f)
+ZIP_NAME=""
+ZIP_URL=""
+FALLBACK_ZIP_NAME=""
+FALLBACK_ZIP_URL=""
+CS_URL=""
 
-tag = data.get("tag_name", "")
-assets = data.get("assets", [])
+if [[ "$ASSET_COUNT" =~ ^[0-9]+$ ]] && [[ "$ASSET_COUNT" -gt 0 ]]; then
+  for ((i = 0; i < ASSET_COUNT; i++)); do
+    NAME="$(/usr/bin/plutil -extract "assets.${i}.name" raw -o - "$RELEASE_JSON" 2>/dev/null || true)"
+    URL="$(/usr/bin/plutil -extract "assets.${i}.browser_download_url" raw -o - "$RELEASE_JSON" 2>/dev/null || true)"
+    LOWER="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$LOWER" == *.zip ]]; then
+      if [[ "$LOWER" == *arm64* && -z "$ZIP_URL" ]]; then
+        ZIP_NAME="$NAME"
+        ZIP_URL="$URL"
+      elif [[ -z "$FALLBACK_ZIP_URL" ]]; then
+        FALLBACK_ZIP_NAME="$NAME"
+        FALLBACK_ZIP_URL="$URL"
+      fi
+    elif [[ "$LOWER" == "sha256sums.txt" || "$LOWER" == *sha256* ]] && [[ -z "$CS_URL" ]]; then
+      CS_URL="$URL"
+    fi
+  done
+fi
 
-zip_asset = None
-for a in assets:
-    name = a.get("name", "")
-    if name.lower().endswith(".zip") and "arm64" in name.lower():
-        zip_asset = a
-        break
-if zip_asset is None:
-    for a in assets:
-        if a.get("name", "").lower().endswith(".zip"):
-            zip_asset = a
-            break
+if [[ -z "$ZIP_URL" ]]; then
+  ZIP_NAME="$FALLBACK_ZIP_NAME"
+  ZIP_URL="$FALLBACK_ZIP_URL"
+fi
 
-cs_asset = None
-for a in assets:
-    name = a.get("name", "").lower()
-    if name == "sha256sums.txt" or "sha256" in name:
-        cs_asset = a
-        break
-
-if not tag or zip_asset is None:
-    sys.exit(1)
-
-print(tag)
-print(zip_asset["name"])
-print(zip_asset["browser_download_url"])
-print(cs_asset["browser_download_url"] if cs_asset else "")
-PY
-)" || {
+if [[ -z "$TAG" || -z "$ZIP_URL" ]]; then
   echo "Error: リリース情報または配布 .zip が見つかりませんでした。" >&2
   exit 1
-}
-
-TAG="$(echo "$PARSED" | sed -n '1p')"
-ZIP_NAME="$(echo "$PARSED" | sed -n '2p')"
-ZIP_URL="$(echo "$PARSED" | sed -n '3p')"
-CS_URL="$(echo "$PARSED" | sed -n '4p')"
+fi
 
 echo "==> DesktopTelemetry ${TAG} (${ZIP_NAME}) をダウンロード中..."
 ZIP_LOCAL="$TMP_DIR/$ZIP_NAME"
-curl -fL --progress-bar "$ZIP_URL" -o "$ZIP_LOCAL"
+curl_fetch -fL --progress-bar "$ZIP_URL" -o "$ZIP_LOCAL"
 
 if [[ -n "$CS_URL" ]]; then
   echo "==> SHA-256 チェックサムを検証中..."
   CS_LOCAL="$TMP_DIR/SHA256SUMS.txt"
-  curl -fsSL "$CS_URL" -o "$CS_LOCAL"
+  curl_fetch -fsSL "$CS_URL" -o "$CS_LOCAL"
   EXPECTED_HASH="$(awk -v target="$ZIP_NAME" '{
     f = $2
     sub(/^\*/, "", f)
@@ -139,16 +146,16 @@ fi
 echo "==> コード署名を検証中..."
 codesign --verify --deep --strict "$NEW_APP"
 
-# 既存アプリが起動中であれば終了させる
+# 既存アプリが起動中であれば終了させる（osascript は権限ダイアログや AppleEvent タイムアウトを起こすため SIGTERM を使用）
 if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
   echo "==> 稼働中の ${APP_NAME} を終了中..."
-  osascript -e "tell application \"$APP_NAME\" to quit" >/dev/null 2>&1 || true
-  for _ in $(seq 1 25); do
+  pkill -TERM -x "$APP_NAME" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
     pgrep -x "$APP_NAME" >/dev/null 2>&1 || break
     sleep 0.2
   done
   if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
-    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+    pkill -KILL -x "$APP_NAME" >/dev/null 2>&1 || true
     sleep 0.3
   fi
 fi
