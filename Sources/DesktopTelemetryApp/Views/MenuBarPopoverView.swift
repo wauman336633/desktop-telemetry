@@ -260,8 +260,9 @@ struct MenuBarPopoverView: View {
                 }
             }
             .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 325)
+        .frame(minWidth: 325, idealWidth: 340, maxWidth: .infinity, minHeight: 500, idealHeight: 675, maxHeight: .infinity)
     }
 
     private var header: some View {

@@ -169,7 +169,9 @@ final class DesktopTelemetryAppDelegate: NSObject, NSApplicationDelegate {
         pop.behavior = .transient
         pop.animates = true
         pop.contentSize = NSSize(width: 325, height: 675)
-        pop.contentViewController = NSHostingController(rootView: makeSettingsRootView(showMenuBarHint: false))
+        let popVC = NSHostingController(rootView: makeSettingsRootView(showMenuBarHint: false))
+        popVC.preferredContentSize = NSSize(width: 325, height: 675)
+        pop.contentViewController = popVC
         self.popover = pop
     }
 
@@ -287,23 +289,51 @@ final class DesktopTelemetryAppDelegate: NSObject, NSApplicationDelegate {
         // アプリ本体を開き直して設定ウィンドウを表示した際は、メニューバーアイコンが
         // ノッチや macOS Tahoe のメニューバー設定で隠れているケースが多いため常に救済バナーを出す
         let contentView = makeSettingsRootView(showMenuBarHint: true)
+        let defaultSize = NSSize(width: 350, height: 680)
 
         if let existing = settingsWindow {
-            existing.contentViewController = NSHostingController(rootView: contentView)
+            let currentSize = existing.contentLayoutRect.size
+            let targetSize = NSSize(
+                width: max(340, currentSize.width),
+                height: max(480, currentSize.height)
+            )
+            if let hosting = existing.contentView as? NSHostingView<MenuBarPopoverView> {
+                hosting.rootView = contentView
+                hosting.frame = NSRect(origin: .zero, size: targetSize)
+                hosting.needsLayout = true
+                hosting.layoutSubtreeIfNeeded()
+            } else {
+                let hosting = NSHostingView(rootView: contentView)
+                hosting.frame = NSRect(origin: .zero, size: targetSize)
+                hosting.autoresizingMask = [.width, .height]
+                existing.contentView = hosting
+                existing.setContentSize(targetSize)
+                hosting.layoutSubtreeIfNeeded()
+            }
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
             return
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 680),
-            styleMask: [.titled, .closable, .miniaturizable],
+            contentRect: NSRect(origin: .zero, size: defaultSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "DesktopTelemetry 設定"
+        window.minSize = NSSize(width: 340, height: 480)
         window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(rootView: contentView)
+
+        // macOS 15/26 (Tahoe) で NSHostingController + ScrollView が高さ 0 に潰れて
+        // 空ウィンドウになる現象を防ぐため、NSHostingView + 明示フレームで配置する
+        let hostingView = NSHostingView(rootView: contentView)
+        hostingView.frame = NSRect(origin: .zero, size: defaultSize)
+        hostingView.autoresizingMask = [.width, .height]
+        window.contentView = hostingView
+        window.setContentSize(defaultSize)
+        hostingView.needsLayout = true
+        hostingView.layoutSubtreeIfNeeded()
         window.center()
         self.settingsWindow = window
 
