@@ -163,84 +163,92 @@ struct TacticalRadarCanvas: View {
     let scale: CGFloat
 
     var body: some View {
-        let count = max(3, axes.count)
         Canvas { context, size in
-            let cw = size.width
-            let ch = size.height
-            let c = CGPoint(x: cw / 2, y: ch / 2)
-            let rBase = max(24, min(cw, ch) * 0.34)
+            drawRadar(in: context, size: size)
+        }
+    }
 
-            for level in [0.33, 0.66, 1.0] {
-                var poly = Path()
-                for i in 0..<count {
-                    let angle = (Double(i) / Double(count)) * 2.0 * .pi - .pi / 2
-                    let r = rBase * level
-                    let pt = CGPoint(x: c.x + cos(angle) * r, y: c.y + sin(angle) * r)
-                    if i == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
-                }
-                poly.closeSubpath()
-                context.stroke(
-                    poly,
-                    with: .color(primaryColor.opacity(level == 1.0 ? 0.36 : 0.16)),
-                    style: StrokeStyle(lineWidth: level == 1.0 ? 1.0 : 0.7, dash: level == 1.0 ? [] : [3, 3])
-                )
-            }
+    private func drawRadar(in context: GraphicsContext, size: CGSize) {
+        let count = max(3, axes.count)
+        let cw = size.width
+        let ch = size.height
+        let c = CGPoint(x: cw / 2, y: ch / 2)
+        let rBase: CGFloat = max(24, min(cw, ch) * 0.34)
+        let levels: [CGFloat] = [0.33, 0.66, 1.0]
 
-            var spokes = Path()
+        for level in levels {
+            var poly = Path()
             for i in 0..<count {
                 let angle = (Double(i) / Double(count)) * 2.0 * .pi - .pi / 2
-                let pt = CGPoint(x: c.x + cos(angle) * rBase, y: c.y + sin(angle) * rBase)
-                spokes.move(to: c)
-                spokes.addLine(to: pt)
+                let r = rBase * level
+                let pt = CGPoint(x: c.x + CGFloat(cos(angle)) * r, y: c.y + CGFloat(sin(angle)) * r)
+                if i == 0 { poly.move(to: pt) } else { poly.addLine(to: pt) }
             }
-            context.stroke(spokes, with: .color(primaryColor.opacity(0.18)), lineWidth: 0.7)
-
-            let outerR = rBase + 6 * scale
-            let outerRect = CGRect(x: c.x - outerR, y: c.y - outerR, width: outerR * 2, height: outerR * 2)
+            poly.closeSubpath()
+            let opacity: Double = level == 1.0 ? 0.36 : 0.16
+            let lineWidth: CGFloat = level == 1.0 ? 1.0 : 0.7
+            let dash: [CGFloat] = level == 1.0 ? [] : [3, 3]
             context.stroke(
-                Path(ellipseIn: outerRect),
-                with: .color(primaryColor.opacity(0.18)),
-                style: StrokeStyle(lineWidth: 0.8, dash: [4, 5])
+                poly,
+                with: .color(primaryColor.opacity(opacity)),
+                style: StrokeStyle(lineWidth: lineWidth, dash: dash)
             )
+        }
 
-            let sweepRad = (phaseAngle * .pi / 180.0) - .pi / 2
-            var sweep = Path()
-            sweep.move(to: c)
-            sweep.addArc(
-                center: c,
-                radius: rBase,
-                startAngle: .radians(sweepRad - 0.52),
-                endAngle: .radians(sweepRad),
-                clockwise: false
-            )
-            sweep.closeSubpath()
-            context.fill(sweep, with: .color(secondaryColor.opacity(0.13)))
+        var spokes = Path()
+        for i in 0..<count {
+            let angle = (Double(i) / Double(count)) * 2.0 * .pi - .pi / 2
+            let pt = CGPoint(x: c.x + CGFloat(cos(angle)) * rBase, y: c.y + CGFloat(sin(angle)) * rBase)
+            spokes.move(to: c)
+            spokes.addLine(to: pt)
+        }
+        context.stroke(spokes, with: .color(primaryColor.opacity(0.18)), lineWidth: 0.7)
 
-            var beam = Path()
-            beam.move(to: c)
-            beam.addLine(to: CGPoint(x: c.x + cos(sweepRad) * rBase, y: c.y + sin(sweepRad) * rBase))
-            context.stroke(beam, with: .color(secondaryColor.opacity(0.62)), lineWidth: 1.1)
+        let outerR = rBase + 6 * scale
+        let outerRect = CGRect(x: c.x - outerR, y: c.y - outerR, width: outerR * 2, height: outerR * 2)
+        context.stroke(
+            Path(ellipseIn: outerRect),
+            with: .color(primaryColor.opacity(0.18)),
+            style: StrokeStyle(lineWidth: 0.8, dash: [4, 5])
+        )
 
-            var dataPoly = Path()
-            var vertices: [(CGPoint, Color)] = []
-            for (i, axis) in axes.enumerated() {
-                let angle = (Double(i) / Double(count)) * 2.0 * .pi - .pi / 2
-                let norm = min(1.0, max(0.08, axis.value / 100.0))
-                let r = rBase * norm
-                let pt = CGPoint(x: c.x + cos(angle) * r, y: c.y + sin(angle) * r)
-                vertices.append((pt, axis.color))
-                if i == 0 { dataPoly.move(to: pt) } else { dataPoly.addLine(to: pt) }
-            }
-            dataPoly.closeSubpath()
+        let sweepRad = (phaseAngle * .pi / 180.0) - .pi / 2
+        var sweep = Path()
+        sweep.move(to: c)
+        sweep.addArc(
+            center: c,
+            radius: rBase,
+            startAngle: .radians(sweepRad - 0.52),
+            endAngle: .radians(sweepRad),
+            clockwise: false
+        )
+        sweep.closeSubpath()
+        context.fill(sweep, with: .color(secondaryColor.opacity(0.13)))
 
-            context.fill(dataPoly, with: .color(primaryColor.opacity(0.20)))
-            context.stroke(dataPoly, with: .color(primaryColor.opacity(0.26)), lineWidth: 4.0)
-            context.stroke(dataPoly, with: .color(primaryColor.opacity(0.95)), lineWidth: 1.6)
+        var beam = Path()
+        beam.move(to: c)
+        beam.addLine(to: CGPoint(x: c.x + CGFloat(cos(sweepRad)) * rBase, y: c.y + CGFloat(sin(sweepRad)) * rBase))
+        context.stroke(beam, with: .color(secondaryColor.opacity(0.62)), lineWidth: 1.1)
 
-            for (pt, col) in vertices {
-                let dotRect = CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5)
-                context.fill(Path(ellipseIn: dotRect), with: .color(col))
-            }
+        var dataPoly = Path()
+        var vertices: [(CGPoint, Color)] = []
+        for (i, axis) in axes.enumerated() {
+            let angle = (Double(i) / Double(count)) * 2.0 * .pi - .pi / 2
+            let norm = CGFloat(min(1.0, max(0.08, axis.value / 100.0)))
+            let r = rBase * norm
+            let pt = CGPoint(x: c.x + CGFloat(cos(angle)) * r, y: c.y + CGFloat(sin(angle)) * r)
+            vertices.append((pt, axis.color))
+            if i == 0 { dataPoly.move(to: pt) } else { dataPoly.addLine(to: pt) }
+        }
+        dataPoly.closeSubpath()
+
+        context.fill(dataPoly, with: .color(primaryColor.opacity(0.20)))
+        context.stroke(dataPoly, with: .color(primaryColor.opacity(0.26)), lineWidth: 4.0)
+        context.stroke(dataPoly, with: .color(primaryColor.opacity(0.95)), lineWidth: 1.6)
+
+        for (pt, col) in vertices {
+            let dotRect = CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5)
+            context.fill(Path(ellipseIn: dotRect), with: .color(col))
         }
     }
 }
@@ -316,79 +324,89 @@ struct TacticalRingArcCanvas: View {
     let size: CGFloat
 
     var body: some View {
-        let clamped = min(100, max(0, percent))
-        let strokeW = max(4.5, size * 0.055)
         Canvas { context, canvasSize in
-            let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
-            let outerR = min(canvasSize.width, canvasSize.height) / 2 - 1
-
-            var activeMajor = Path()
-            var activeMinor = Path()
-            var idleMajor = Path()
-            var idleMinor = Path()
-
-            for i in 0..<60 {
-                let angle = (Double(i) / 60.0) * 2.0 * .pi - .pi / 2
-                let isMajor = i % 5 == 0
-                let len: CGFloat = isMajor ? max(5.0, size * 0.055) : max(2.5, size * 0.028)
-                let p1 = CGPoint(x: center.x + cos(angle) * (outerR - len), y: center.y + sin(angle) * (outerR - len))
-                let p2 = CGPoint(x: center.x + cos(angle) * outerR, y: center.y + sin(angle) * outerR)
-                let isActive = (Double(i) / 60.0 * 100.0) <= clamped
-
-                if isActive {
-                    if isMajor { activeMajor.move(to: p1); activeMajor.addLine(to: p2) }
-                    else { activeMinor.move(to: p1); activeMinor.addLine(to: p2) }
-                } else {
-                    if isMajor { idleMajor.move(to: p1); idleMajor.addLine(to: p2) }
-                    else { idleMinor.move(to: p1); idleMinor.addLine(to: p2) }
-                }
-            }
-
-            context.stroke(idleMinor, with: .color(accentColor.opacity(0.12)), lineWidth: 0.8)
-            context.stroke(idleMajor, with: .color(accentColor.opacity(0.25)), lineWidth: 1.2)
-            context.stroke(activeMinor, with: .color(accentColor.opacity(0.58)), lineWidth: 0.8)
-            context.stroke(activeMajor, with: .color(accentColor.opacity(0.92)), lineWidth: 1.25)
-
-            let dashR = size * 0.425
-            var dashRing = Path()
-            dashRing.addArc(
-                center: center,
-                radius: dashR,
-                startAngle: .degrees(phaseAngle),
-                endAngle: .degrees(phaseAngle + 360),
-                clockwise: false
-            )
-            context.stroke(dashRing, with: .color(accentColor.opacity(0.26)), style: StrokeStyle(lineWidth: 0.9, dash: [4, 5]))
-
-            let trackR = size * 0.375
-            let trackRect = CGRect(x: center.x - trackR, y: center.y - trackR, width: trackR * 2, height: trackR * 2)
-            context.stroke(Path(ellipseIn: trackRect), with: .color(accentColor.opacity(0.14)), lineWidth: strokeW)
-
-            if clamped > 0.2 {
-                var arc = Path()
-                arc.addArc(
-                    center: center,
-                    radius: trackR,
-                    startAngle: .degrees(-90),
-                    endAngle: .degrees(-90 + 360.0 * (clamped / 100.0)),
-                    clockwise: false
-                )
-                context.stroke(arc, with: .color(accentColor.opacity(0.22)), style: StrokeStyle(lineWidth: strokeW + 3.5, lineCap: .butt))
-                context.stroke(arc, with: .color(accentColor), style: StrokeStyle(lineWidth: strokeW, lineCap: .butt))
-            }
-
-            let innerR = size * 0.305
-            var innerRing = Path()
-            innerRing.addArc(
-                center: center,
-                radius: innerR,
-                startAngle: .degrees(-phaseAngle * 0.6),
-                endAngle: .degrees(-phaseAngle * 0.6 + 360),
-                clockwise: false
-            )
-            context.stroke(innerRing, with: .color(accentColor.opacity(0.22)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+            drawRing(in: context, canvasSize: canvasSize)
         }
         .frame(width: size, height: size)
+    }
+
+    private func drawRing(in context: GraphicsContext, canvasSize: CGSize) {
+        let clamped = min(100.0, max(0.0, percent))
+        let strokeW: CGFloat = max(4.5, size * 0.055)
+        let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+        let outerR = min(canvasSize.width, canvasSize.height) / 2 - 1
+
+        var activeMajor = Path()
+        var activeMinor = Path()
+        var idleMajor = Path()
+        var idleMinor = Path()
+
+        let majorLen: CGFloat = max(5.0, size * 0.055)
+        let minorLen: CGFloat = max(2.5, size * 0.028)
+
+        for i in 0..<60 {
+            let angle = (Double(i) / 60.0) * 2.0 * .pi - .pi / 2
+            let cosA = CGFloat(cos(angle))
+            let sinA = CGFloat(sin(angle))
+            let isMajor = i % 5 == 0
+            let len: CGFloat = isMajor ? majorLen : minorLen
+            let innerTickR = outerR - len
+            let p1 = CGPoint(x: center.x + cosA * innerTickR, y: center.y + sinA * innerTickR)
+            let p2 = CGPoint(x: center.x + cosA * outerR, y: center.y + sinA * outerR)
+            let isActive = (Double(i) / 60.0 * 100.0) <= clamped
+
+            if isActive {
+                if isMajor { activeMajor.move(to: p1); activeMajor.addLine(to: p2) }
+                else { activeMinor.move(to: p1); activeMinor.addLine(to: p2) }
+            } else {
+                if isMajor { idleMajor.move(to: p1); idleMajor.addLine(to: p2) }
+                else { idleMinor.move(to: p1); idleMinor.addLine(to: p2) }
+            }
+        }
+
+        context.stroke(idleMinor, with: .color(accentColor.opacity(0.12)), lineWidth: 0.8)
+        context.stroke(idleMajor, with: .color(accentColor.opacity(0.25)), lineWidth: 1.2)
+        context.stroke(activeMinor, with: .color(accentColor.opacity(0.58)), lineWidth: 0.8)
+        context.stroke(activeMajor, with: .color(accentColor.opacity(0.92)), lineWidth: 1.25)
+
+        let dashR = size * 0.425
+        var dashRing = Path()
+        dashRing.addArc(
+            center: center,
+            radius: dashR,
+            startAngle: .degrees(phaseAngle),
+            endAngle: .degrees(phaseAngle + 360),
+            clockwise: false
+        )
+        context.stroke(dashRing, with: .color(accentColor.opacity(0.26)), style: StrokeStyle(lineWidth: 0.9, dash: [4, 5]))
+
+        let trackR = size * 0.375
+        let trackRect = CGRect(x: center.x - trackR, y: center.y - trackR, width: trackR * 2, height: trackR * 2)
+        context.stroke(Path(ellipseIn: trackRect), with: .color(accentColor.opacity(0.14)), lineWidth: strokeW)
+
+        if clamped > 0.2 {
+            var arc = Path()
+            arc.addArc(
+                center: center,
+                radius: trackR,
+                startAngle: .degrees(-90),
+                endAngle: .degrees(-90 + 360.0 * (clamped / 100.0)),
+                clockwise: false
+            )
+            context.stroke(arc, with: .color(accentColor.opacity(0.22)), style: StrokeStyle(lineWidth: strokeW + 3.5, lineCap: .butt))
+            context.stroke(arc, with: .color(accentColor), style: StrokeStyle(lineWidth: strokeW, lineCap: .butt))
+        }
+
+        let innerR = size * 0.305
+        var innerRing = Path()
+        innerRing.addArc(
+            center: center,
+            radius: innerR,
+            startAngle: .degrees(-phaseAngle * 0.6),
+            endAngle: .degrees(-phaseAngle * 0.6 + 360),
+            clockwise: false
+        )
+        context.stroke(innerRing, with: .color(accentColor.opacity(0.22)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
     }
 }
 
