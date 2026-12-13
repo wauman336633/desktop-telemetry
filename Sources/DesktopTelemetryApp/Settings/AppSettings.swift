@@ -216,7 +216,9 @@ public final class AppSettings {
         if defaults.object(forKey: Keys.showCPUInMenuBar) != nil {
             self.showCPUInMenuBar = defaults.bool(forKey: Keys.showCPUInMenuBar)
         } else {
-            self.showCPUInMenuBar = true
+            // ノッチ付き MacBook 等でメニューバー幅不足により自動非表示になるのを防ぐため、
+            // 初回は最小幅（アイコンのみ）をデフォルトとする
+            self.showCPUInMenuBar = false
         }
 
         if let rawMode = defaults.string(forKey: Keys.updateMode),

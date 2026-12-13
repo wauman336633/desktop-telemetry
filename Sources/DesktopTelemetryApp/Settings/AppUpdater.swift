@@ -37,9 +37,9 @@ public final class AppUpdater {
 
     public init() {
         let infoVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let resolved = (infoVersion?.isEmpty == false ? infoVersion : nil) ?? "0.2.0"
+        let resolved = (infoVersion?.isEmpty == false ? infoVersion : nil) ?? "0.2.1"
         self.currentVersionString = resolved
-        self.currentVersion = SemanticVersion(parsing: resolved) ?? SemanticVersion(major: 0, minor: 2, patch: 0)
+        self.currentVersion = SemanticVersion(parsing: resolved) ?? SemanticVersion(major: 0, minor: 2, patch: 1)
     }
 
     public var isRunningFromAppBundle: Bool {

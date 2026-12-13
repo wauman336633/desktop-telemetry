@@ -6,10 +6,13 @@ struct MenuBarPopoverView: View {
     let store: TelemetryStore
     let launchAtLogin: LaunchAtLoginManager
     let updater: AppUpdater
+    let showMenuBarRecoveryBanner: Bool
     let displaysProvider: () -> [DisplayInfo]
     let onDisplayConfigChanged: () -> Void
     let onBackdropChanged: () -> Void
     let onMenuBarDisplayChanged: () -> Void
+    let onResetMenuBarIcon: () -> Void
+    let onOpenMenuBarSystemSettings: () -> Void
     let onQuit: () -> Void
 
     private let refreshOptions: [Double] = [0.5, 1.0, 2.0, 5.0]
@@ -24,6 +27,10 @@ struct MenuBarPopoverView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header
+
+                if showMenuBarRecoveryBanner {
+                    menuBarRecoveryBanner
+                }
 
                 Divider()
 
@@ -288,6 +295,36 @@ struct MenuBarPopoverView: View {
                     onDisplayConfigChanged()
                 }
         }
+    }
+
+    private var menuBarRecoveryBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("メニューバーのアイコンが隠れている可能性があります")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.orange)
+            Text("ノッチ付きMacのスペース不足、または macOS の「システム設定 ＞ メニューバー」で非表示になっている場合があります。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("メニューバー設定を開く") {
+                    onOpenMenuBarSystemSettings()
+                }
+                .controlSize(.small)
+
+                Button("アイコンを再登録") {
+                    onResetMenuBarIcon()
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.orange.opacity(0.32), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var updateSection: some View {

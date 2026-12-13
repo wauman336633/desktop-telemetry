@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="DesktopTelemetry"
-VERSION="${VERSION:-0.2.0}"
+VERSION="${VERSION:-0.2.1}"
 ARCH="arm64"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
@@ -31,8 +31,13 @@ DesktopTelemetry インストール & 初回起動ガイド
 
 インストール手順:
 1. DesktopTelemetry.app を Applications フォルダへドラッグ＆ドロップしてください。
-2. 起動するとメニューバー右上にリアルタイムCPU表示アイコンが現れ、
+2. 起動するとメニューバー右上にゲージアイコンが現れ、
    デスクトップ壁紙レイヤーに SF・HUD が描画されます。
+
+【メニューバーにアイコンが出ない場合（ノッチ付きMac / macOS 26 Tahoe 等）】
+- 起動中の状態で DesktopTelemetry.app をもう一度開くと、設定ウィンドウが画面中央に開きます。
+- macOS の「システム設定」＞「メニューバー」で DesktopTelemetry が許可されているか確認してください。
+- ノッチ付き MacBook でメニューバーが混雑している場合は、他のアイコンを減らすか設定で「メニューバーにCPU率を表示」をオフにしてください。
 
 【他のMacへコピーした直後に「開発元を確認できない」と出た場合】
 ad-hoc 署名版のため、初回のみ macOS Gatekeeper の確認が出ることがあります。
